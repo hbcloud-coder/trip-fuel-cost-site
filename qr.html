@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>QR Codes</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <style>
+    :root { --fg:#1f2937; --muted:#6b7280; --line:#e5e7eb; --accent:#2563eb; --bg:#f9fafb; }
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; max-width: 1040px; margin: 32px auto; padding: 0 20px; color: var(--fg); line-height: 1.5; }
+    h1 { margin: 0 0 4px; color: #111827; }
+    h2 { font-size: 1.1rem; margin: 0 0 12px; color: #111827; }
+    p.sub { margin: 0 0 24px; color: var(--muted); }
+    .card { border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 20px; background: #fff; }
+    label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
+    input { width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; }
+    .row { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 12px; align-items: end; }
+    button { padding: 8px 14px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: inherit; cursor: pointer; white-space: nowrap; }
+    button.ghost { background: #fff; color: var(--accent); }
+    button.danger { background: #fff; color: #b91c1c; border-color: #fca5a5; }
+    button:disabled { opacity: .5; cursor: default; }
+    table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    th { font-size: .8rem; color: var(--muted); font-weight: normal; text-transform: uppercase; letter-spacing: .03em; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.dest { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    tr.code-row { cursor: pointer; }
+    tr.code-row:hover, tr.code-row.active { background: var(--bg); }
+    .msg { margin-top: 10px; font-size: .9rem; }
+    .msg.err { color: #b91c1c; }
+    .detail { display: grid; grid-template-columns: 240px 1fr; gap: 24px; }
+    .qr-box { text-align: center; }
+    .qr-box svg { width: 220px; height: 220px; border: 1px solid var(--line); border-radius: 8px; }
+    .qr-box .btns { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+    .stats { display: flex; gap: 24px; margin-bottom: 16px; }
+    .stat b { display: block; font-size: 1.6rem; color: #111827; font-variant-numeric: tabular-nums; }
+    .stat span { font-size: .8rem; color: var(--muted); }
+    .chart { display: flex; align-items: flex-end; gap: 2px; height: 120px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+    .chart div { flex: 1; background: var(--accent); border-radius: 2px 2px 0 0; min-height: 1px; }
+    .chart div.zero { background: var(--line); }
+    .axis { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); margin-bottom: 16px; }
+    .breakdown { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; font-size: .88rem; }
+    .breakdown h3 { font-size: .8rem; color: var(--muted); font-weight: normal; text-transform: uppercase; margin: 0 0 4px; }
+    .breakdown li { display: flex; justify-content: space-between; }
+    .breakdown ul { list-style: none; margin: 0; padding: 0; }
+    .recent { max-height: 280px; overflow: auto; }
+    code { background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+    #login { max-width: 420px; }
+    @media (max-width: 760px) { .row, .detail, .breakdown { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <h1>QR Codes</h1>
+  <p class="sub">Create QR codes that point to <code><span id="base-hint"></span>/q/…</code>. Each scan is counted, then the visitor is redirected to the destination.</p>
+
+  <section class="card" id="login" hidden>
+    <h2>Sign in</h2>
+    <label for="token">Admin token (the <code>QR_ADMIN_TOKEN</code> value set in Vercel)</label>
+    <input id="token" type="password" autocomplete="current-password">
+    <div style="margin-top:12px"><button id="login-btn">Continue</button></div>
+    <div class="msg err" id="login-msg"></div>
+  </section>
+
+  <div id="app" hidden>
+    <section class="card">
+      <h2>New QR code</h2>
+      <form id="create" class="row">
+        <div>
+          <label for="url">Destination URL</label>
+          <input id="url" type="url" placeholder="https://example.com/landing" required>
+        </div>
+        <div>
+          <label for="label">Label (optional)</label>
+          <input id="label" placeholder="Spring flyer">
+        </div>
+        <div>
+          <label for="slug">Short code (optional)</label>
+          <input id="slug" placeholder="auto" pattern="[A-Za-z0-9_-]{1,64}">
+        </div>
+        <button type="submit">Create</button>
+      </form>
+      <div class="msg" id="create-msg"></div>
+    </section>
+
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h2>Your codes</h2>
+        <div style="display:flex;gap:6px">
+          <button class="ghost" id="refresh">Refresh</button>
+          <button class="ghost" id="logout">Sign out</button>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>Label</th><th>Link</th><th>Destination</th><th class="num">Scans</th><th class="num">Unique</th><th>Last scan</th></tr></thead>
+        <tbody id="codes"><tr><td colspan="6">Loading…</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card" id="detail" hidden></section>
+  </div>
+
+  <script src="/vendor/qrcode.js"></script>
+  <script>
+    const BASE = location.origin;
+    const $ = (id) => document.getElementById(id);
+    $('base-hint').textContent = BASE;
+    let token = localStorage.getItem('qrAdminToken') || '';
+    let selected = null;
+
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    const scanUrl = (slug) => `${BASE}/q/${slug}`;
+    const fmtTime = (iso) => iso ? new Date(iso).toLocaleString() : '—';
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, { ...opts, headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+      if (res.status === 401) { showLogin('That token was not accepted.'); throw new Error('Unauthorized'); }
+      if (res.status === 204) return null;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      return data;
+    }
+
+    function showLogin(msg = '') {
+      $('app').hidden = true; $('login').hidden = false; $('login-msg').textContent = msg;
+    }
+    async function showApp() {
+      $('login').hidden = true; $('app').hidden = false;
+      await loadCodes();
+    }
+
+    $('login-btn').onclick = async () => {
+      token = $('token').value.trim();
+      if (!token) return;
+      try { await api('/api/codes'); localStorage.setItem('qrAdminToken', token); showApp(); }
+      catch (e) { if (e.message !== 'Unauthorized') $('login-msg').textContent = e.message; }
+    };
+    $('token').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('login-btn').click(); });
+    $('logout').onclick = () => { localStorage.removeItem('qrAdminToken'); token = ''; showLogin(); };
+    $('refresh').onclick = () => { loadCodes(); if (selected) openDetail(selected); };
+
+    async function loadCodes() {
+      const tbody = $('codes');
+      try {
+        const { codes } = await api('/api/codes');
+        if (!codes.length) { tbody.innerHTML = '<tr><td colspan="6">No QR codes yet. Create one above.</td></tr>'; return; }
+        tbody.innerHTML = codes.map((c) => `
+          <tr class="code-row${c.slug === selected ? ' active' : ''}" data-slug="${esc(c.slug)}">
+            <td>${esc(c.label) || '<span style="color:#9ca3af">—</span>'}</td>
+            <td><code>/q/${esc(c.slug)}</code></td>
+            <td class="dest" title="${esc(c.url)}">${esc(c.url)}</td>
+            <td class="num">${c.scans}</td>
+            <td class="num">${c.uniques}</td>
+            <td>${esc(fmtTime(c.lastScan))}</td>
+          </tr>`).join('');
+        tbody.querySelectorAll('tr.code-row').forEach((tr) => tr.onclick = () => openDetail(tr.dataset.slug));
+      } catch (e) {
+        if (e.message !== 'Unauthorized') tbody.innerHTML = `<tr><td colspan="6" class="msg err">${esc(e.message)}</td></tr>`;
+      }
+    }
+
+    $('create').onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = $('create-msg'); msg.className = 'msg'; msg.textContent = 'Creating…';
+      try {
+        const code = await api('/api/codes', { method: 'POST', body: JSON.stringify({ url: $('url').value, label: $('label').value, slug: $('slug').value }) });
+        msg.textContent = `Created ${scanUrl(code.slug)}`;
+        $('create').reset();
+        await loadCodes();
+        openDetail(code.slug);
+      } catch (err) { msg.className = 'msg err'; msg.textContent = err.message; }
+    };
+
+    function makeQr(text) {
+      const qr = qrcode(0, 'M');
+      qr.addData(text); qr.make();
+      return qr;
+    }
+
+    function download(filename, href) {
+      const a = document.createElement('a'); a.href = href; a.download = filename; a.click();
+    }
+
+    function downloadPng(slug, qr) {
+      const scale = 16, margin = 4, n = qr.getModuleCount();
+      const size = (n + margin * 2) * scale;
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size); ctx.fillStyle = '#000';
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect((c + margin) * scale, (r + margin) * scale, scale, scale);
+      download(`qr-${slug}.png`, canvas.toDataURL('image/png'));
+    }
+
+    function downloadSvg(slug, qr) {
+      const svg = qr.createSvgTag({ cellSize: 10, margin: 40, scalable: true });
+      download(`qr-${slug}.svg`, URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })));
+    }
+
+    function tally(list, key) {
+      const m = {};
+      list.forEach((s) => { const k = s[key] || 'Unknown'; m[k] = (m[k] || 0) + 1; });
+      return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    }
+
+    async function openDetail(slug) {
+      selected = slug;
+      document.querySelectorAll('tr.code-row').forEach((tr) => tr.classList.toggle('active', tr.dataset.slug === slug));
+      const box = $('detail'); box.hidden = false; box.innerHTML = 'Loading…';
+      let c;
+      try { c = await api(`/api/codes?slug=${encodeURIComponent(slug)}`); }
+      catch (e) { box.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+
+      const qr = makeQr(scanUrl(c.slug));
+      const days = [];
+      for (let i = 29; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10); days.push([d, c.daily[d] || 0]); }
+      const max = Math.max(1, ...days.map((d) => d[1]));
+      const block = (title, rows) => `<div><h3>${title}</h3><ul>${rows.length ? rows.map(([k, n]) => `<li><span>${esc(k)}</span><span>${n}</span></li>`).join('') : '<li>—</li>'}</ul></div>`;
+
+      box.innerHTML = `
+        <h2>${esc(c.label || c.slug)}</h2>
+        <div class="detail">
+          <div class="qr-box">
+            ${qr.createSvgTag({ cellSize: 6, margin: 24, scalable: true })}
+            <div style="font-size:.85rem;margin-top:6px"><code>${esc(scanUrl(c.slug))}</code></div>
+            <div class="btns">
+              <button id="dl-png">PNG</button>
+              <button class="ghost" id="dl-svg">SVG</button>
+              <button class="ghost" id="copy">Copy link</button>
+            </div>
+            <div class="btns">
+              <button class="ghost" id="edit">Change destination</button>
+              <button class="danger" id="del">Delete</button>
+            </div>
+          </div>
+          <div>
+            <div class="stats">
+              <div class="stat"><b>${c.scans}</b><span>Total scans</span></div>
+              <div class="stat"><b>${c.uniques}</b><span>Unique devices</span></div>
+              <div class="stat"><b>${days.reduce((s, d) => s + d[1], 0)}</b><span>Last 30 days</span></div>
+            </div>
+            <div class="chart">${days.map(([d, n]) => `<div class="${n ? '' : 'zero'}" style="height:${(n / max) * 100}%" title="${d}: ${n} scan${n === 1 ? '' : 's'}"></div>`).join('')}</div>
+            <div class="axis"><span>${days[0][0]}</span><span>Daily scans, last 30 days</span><span>${days[29][0]}</span></div>
+            <div class="breakdown">
+              ${block('Country', tally(c.recent, 'country'))}
+              ${block('Device', tally(c.recent, 'device'))}
+              ${block('OS', tally(c.recent, 'os'))}
+            </div>
+            <h3 style="font-size:.8rem;color:#6b7280;font-weight:normal;text-transform:uppercase;margin:0 0 4px">Recent scans</h3>
+            <div class="recent">
+              <table>
+                <thead><tr><th>Time</th><th>Location</th><th>Device</th><th>OS</th></tr></thead>
+                <tbody>${c.recent.length ? c.recent.map((s) => `<tr><td>${esc(fmtTime(s.t))}</td><td>${esc([s.city, s.region, s.country].filter(Boolean).join(', ') || '—')}</td><td>${esc(s.device)}</td><td>${esc(s.os)}</td></tr>`).join('') : '<tr><td colspan="4">No scans yet.</td></tr>'}</tbody>
+              </table>
+            </div>
+            <p style="font-size:.8rem;color:#6b7280">Destination: <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.url)}</a><br>Created ${esc(fmtTime(c.created))}. Breakdowns use the latest ${c.recent.length} scans.</p>
+          </div>
+        </div>`;
+
+      $('dl-png').onclick = () => downloadPng(c.slug, qr);
+      $('dl-svg').onclick = () => downloadSvg(c.slug, qr);
+      $('copy').onclick = async () => { await navigator.clipboard.writeText(scanUrl(c.slug)); $('copy').textContent = 'Copied'; };
+      $('edit').onclick = async () => {
+        const url = prompt('New destination URL (the printed QR code keeps working):', c.url);
+        if (!url || url === c.url) return;
+        try { await api('/api/codes', { method: 'POST', body: JSON.stringify({ slug: c.slug, url, label: c.label, update: true }) }); await loadCodes(); openDetail(c.slug); }
+        catch (e) { alert(e.message); }
+      };
+      $('del').onclick = async () => {
+        if (!confirm(`Delete /q/${c.slug} and all its scan history? Printed copies of this QR code will stop working.`)) return;
+        try { await api(`/api/codes?slug=${encodeURIComponent(c.slug)}`, { method: 'DELETE' }); selected = null; box.hidden = true; loadCodes(); }
+        catch (e) { alert(e.message); }
+      };
+    }
+
+    if (token) showApp(); else showLogin();
+  </script>
+</body>
+</html>
