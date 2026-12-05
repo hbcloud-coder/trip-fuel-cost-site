@@ -13,14 +13,6 @@
       "mitigate": {
         "action": "deny"
       }
-    },
-    {
-      "src": "/q/([A-Za-z0-9_-]+)/?",
-      "dest": "/api/q?code=$1"
-    },
-    {
-      "src": "/qr",
-      "dest": "/qr.html"
     }
   ]
 }
